@@ -16,7 +16,10 @@ buildscript{
 // - v<number>: depend on a specific version
 val mindustryVersion = "v160.9"
 val kotlinVersion = "2.5.0"
-val sdkRoot: String? = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
+val jdaVersion = "6.8.0"
+val jdaKtxVersion = "0.15.0"
+val discordWebhooksVersion = "0.8.4"
+val slf4jVersion = "2.0.20"
 val isWindows = System.getProperty("os.name").lowercase().contains("windows")
 val modArtifactName = project.name
 
@@ -58,51 +61,26 @@ repositories{
 
 dependencies{
     compileOnly(if(mindustryVersion == "be") "Anuken:MindustryBuilds:latest" else "Anuken:Mindustry:$mindustryVersion")
+    implementation("net.dv8tion:JDA:$jdaVersion") {
+        // Disable audio natives to reduce jar size
+        exclude(module="opus-java")
+        exclude(module="tink")
+    }
+    implementation("club.minnced:jda-ktx:$jdaKtxVersion")
+    implementation("club.minnced:discord-webhooks:$discordWebhooksVersion")
+    implementation("org.slf4j:slf4j-simple:$slf4jVersion")
 }
 
 tasks.withType<KotlinCompile>().configureEach{
     compilerOptions{
-        jvmTarget.set(JvmTarget.JVM_1_8)
+        jvmTarget.set(JvmTarget.JVM_25)
     }
 }
 
 tasks.withType<JavaCompile>().configureEach{
-    sourceCompatibility = "1.8"
-    targetCompatibility = "1.8"
-    options.release.set(8)
-}
-
-val jarAndroid = tasks.register("jarAndroid"){
-    dependsOn("jar")
-
-    doLast{
-        if (sdkRoot.isNullOrEmpty() || !File(sdkRoot).exists()){
-            throw GradleException("No valid Android SDK found. Ensure that ANDROID_HOME is set to your Android SDK directory.")
-        }
-
-        val platformRoot = File("$sdkRoot/platforms/").listFiles()
-            ?.sorted()
-            ?.reversed()
-            ?.find{ f -> File(f, "android.jar").exists() }
-            ?: throw GradleException("No android.jar found. Ensure that you have an Android platform installed.")
-
-        // collect dependencies needed for desugaring
-        val dependencies = (configurations.compileClasspath.get().toList() +
-                configurations.runtimeClasspath.get().toList() +
-                listOf(File(platformRoot, "android.jar")))
-            .joinToString(" "){ "--classpath ${it.path}" }
-
-        // dex and desugar files - this requires d8 in your PATH
-        val d8 = if (isWindows) "d8.bat" else "d8"
-
-        val process = ProcessBuilder(
-            "$d8 $dependencies --min-api 21 --output ${modArtifactName}Android.jar ${modArtifactName}Desktop.jar".split(" "))
-            .directory(File("${layout.buildDirectory.get().asFile}/libs"))
-            .redirectOutput(ProcessBuilder.Redirect.INHERIT)
-            .redirectError(ProcessBuilder.Redirect.INHERIT)
-            .start()
-        process.waitFor()
-    }
+    sourceCompatibility = "25"
+    targetCompatibility = "25"
+    options.release.set(25)
 }
 
 tasks.jar{
@@ -121,7 +99,6 @@ tasks.jar{
 }
 
 val deploy = tasks.register("deploy", Jar::class){
-    dependsOn(jarAndroid)
     dependsOn(tasks.jar)
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     archiveFileName.set("$modArtifactName.jar")
@@ -129,14 +106,12 @@ val deploy = tasks.register("deploy", Jar::class){
     from({
         listOf(
             zipTree("${layout.buildDirectory.get().asFile}/libs/${modArtifactName}Desktop.jar"),
-            zipTree("${layout.buildDirectory.get().asFile}/libs/${modArtifactName}Android.jar")
         )
     })
 
     doLast{
         delete(
             "${layout.buildDirectory.get().asFile}/libs/${modArtifactName}Desktop.jar",
-            "${layout.buildDirectory.get().asFile}/libs/${modArtifactName}Android.jar"
         )
     }
 }
