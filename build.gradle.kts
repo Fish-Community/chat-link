@@ -14,14 +14,14 @@ buildscript{
 // - latest: depend on the latest release of mindustry
 // - be: depend on the very latest commit of mindustry
 // - v<number>: depend on a specific version
-val mindustryVersion = "v160.3"
-val kotlinVersion = "2.3.20"
+val mindustryVersion = "v160.9"
+val kotlinVersion = "2.5.0"
 val sdkRoot: String? = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT")
 val isWindows = System.getProperty("os.name").lowercase().contains("windows")
 val modArtifactName = project.name
 
 plugins{
-    kotlin("jvm") version "2.3.20"
+    kotlin("jvm") version "2.5.0"
 }
 
 sourceSets.main{
@@ -112,7 +112,7 @@ tasks.jar{
     from(configurations.runtimeClasspath.map{ config -> config.map{ if (it.isDirectory) it else zipTree(it) } })
 
     from(rootDir){
-        include("mod.hjson")
+        include("plugin.hjson")
     }
 
     from("assets/"){

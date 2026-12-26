@@ -1,17 +1,17 @@
 #the mod name as displayed in-game
-displayName: "Kotlin Mod Template"
+displayName: "Chat Link"
 
 #the internal name of your mod
-name: "example-kotlin-mod"
+name: chat-link
 
 #your name
-author: "You"
+author: BalaM314
 
 #the fully qualified main class of the mod
-main: "example.ExampleKotlinMod"
+main: "chatlink.ChatLinkPlugin"
 
 #the mod description as seen in the mod dialog
-description: "A Mindustry Kotlin mod template."
+description: "A Mindustry plugin that integrates the game servers with Discord, for Fish."
 
 #the mod version
 version: 1.0
