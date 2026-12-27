@@ -13,6 +13,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import mindustry.*
 import mindustry.game.EventType.*
+import mindustry.game.Team
 import mindustry.gen.*
 import mindustry.net.Administration.*
 import net.dv8tion.jda.api.*
@@ -21,6 +22,7 @@ import net.dv8tion.jda.api.entities.MessageReference
 import net.dv8tion.jda.api.entities.channel.concrete.*
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent
 import java.util.*
+import kotlin.time.Duration.Companion.seconds
 
 
 class ChatLink(
@@ -72,10 +74,24 @@ class ChatLink(
 			sendServerMessage("__New game started__ on map ${messageToDiscord(Vars.state.map.name())}")
 		}
 		Events.on(GameOverEvent::class.java) {
+			val stats = Vars.state.stats
+			val victory = it.winner == Vars.state.rules.defaultTeam
+			val victoryString =
+				if(Vars.state.rules.pvp) ": Won by team **${it.winner.name}**"
+				else if(Vars.state.rules.infiniteResources) ""
+				else if(it.winner == Team.derelict && Vars.state.tick / 60 < 180) ": Map skipped"
+				else if(Vars.state.rules.attackMode || Vars.state.rules.winWave > 0) ": Player team is ${if(victory) "victorious" else "defeated"}"
+				else ""
 			sendServerMessage(
 				"""
-				__Game over__ on map ${messageToDiscord(Vars.state.map.name())}
-				""".trimIndent() //TODO: show gamemode-specific statistics
+				__Game over__ on map ${messageToDiscord(Vars.state.map.name())}$victoryString
+				Duration: `${formatDuration((Vars.state.tick / 60).seconds)}`
+				Buildings built: `${stats.buildingsBuilt}`
+				Units created: `${stats.unitsCreated}`
+				Enemies destroyed: `${stats.enemyUnitsDestroyed}`
+				Current wave: `${Vars.state.wave}`
+				Players online: `${Groups.player.size()}`
+				""".trimIndent()
 			)
 		}
 

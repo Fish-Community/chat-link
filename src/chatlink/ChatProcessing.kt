@@ -1,5 +1,6 @@
 package chatlink
 
+import arc.util.Strings
 import mindustry.content.Items
 import mindustry.gen.*
 import java.util.stream.IntStream
@@ -44,7 +45,7 @@ fun nameToDiscordMessage(name: String) = applyMapping(namePrefixMapping, escapeT
 fun nameToDiscordName(name: String) = applyMapping(namePrefixMapping, name)
 
 /** Formats a cleaned mindustry message for placement in a Discord message. */
-fun messageToDiscord(text: String) = applyMapping(iconMapping, escapeTextDiscord(text))
+fun messageToDiscord(text: String) = applyMapping(iconMapping, escapeTextDiscord(Strings.stripColors(text)))
 
 fun messageToConsole(text: String) = text
 		.replace("\u001B", "\uFFFD") //ansi control codes, no thanks
