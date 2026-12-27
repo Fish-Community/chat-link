@@ -5,11 +5,9 @@ import club.minnced.discord.webhook.external.*
 import mindustry.mod.*
 import mindustry.net.Administration.*
 import dev.minn.jda.ktx.events.*
-import dev.minn.jda.ktx.jdabuilder.*
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import dev.minn.jda.ktx.jdabuilder.default as jdabuilderDefault
+import kotlinx.coroutines.*
+import net.dv8tion.jda.api.JDA
 import net.dv8tion.jda.api.entities.*
 import net.dv8tion.jda.api.events.session.*
 import net.dv8tion.jda.api.requests.*
@@ -20,23 +18,40 @@ val token = Config("discordToken", "Discord bot token.", "");
 val webhookUrl = Config("webhookUrl", "Webhook to send messages through.", "");
 val adminLogChannelId = Config("adminLogChannelId", "ID of the admin log channel. Messages here will contain player names and UUIDs, and server commands.", "");
 
+var _jda: JDA? = null
+var prevToken: String? = null
+
 @Throws(IllegalArgumentException::class)
 suspend fun tryInit(): ChatLink {
     require(!token.isDefault) { "Discord bot token not configured" }
     require(!channelId.isDefault) { "Discord channel ID not configured" }
     require(!webhookUrl.isDefault) { "Discord webhook not configured" }
-    val jda = light(token.string()) {
-        enableIntents(GatewayIntent.MESSAGE_CONTENT)
-        setActivity(Activity.playing("on the Fish Mindustry servers"))
+    return coroutineScope {
+        if(_jda != null && prevToken != token.string()){
+            //Reset the JDA if the token changed, or if it was not initialized before
+            val toShutdown = _jda!!
+            launch { ignoreExceptions { toShutdown.shutdownNow() } }
+            _jda = null
+        }
+        val jdaTask = async {
+            _jda = _jda ?: jdabuilderDefault(token.string()) {
+                enableIntents(GatewayIntent.MESSAGE_CONTENT)
+                setActivity(Activity.playing("on the Fish Mindustry servers"))
+            }
+            val jda = _jda!!
+            jda.awaitReady()
+        }
+        val webhookClient = async {
+            JDAWebhookClient.withUrl(webhookUrl.string())
+        }
+        val jda = jdaTask.await()
+        val channel = jda.getTextChannelById(channelId.string()) ?: throw IllegalArgumentException("Configured discord channel ${channelId.string()} not found.")
+        val adminLogChannel = if(adminLogChannelId.isDefault) null else jda.getTextChannelById(adminLogChannelId.string()) ?: run {
+            Log.err("Configured admin log channel ${adminLogChannelId.string()} not found.")
+            null
+        }
+        ChatLink(jda, webhookClient.await(), channel, adminLogChannel)
     }
-    val webhookClient = JDAWebhookClient.withUrl(webhookUrl.string())
-    jda.await<ReadyEvent>()
-    val channel = jda.getTextChannelById(channelId.string()) ?: throw IllegalArgumentException("Configured discord channel ${channelId.string()} not found.")
-    val adminLogChannel = if(adminLogChannelId.isDefault) null else jda.getTextChannelById(adminLogChannelId.string()) ?: run {
-        Log.err("Configured admin log channel ${adminLogChannelId.string()} not found.")
-        null
-    }
-    return ChatLink(jda, webhookClient, channel, adminLogChannel)
 }
 
 suspend fun setup(): ChatLink {
@@ -56,6 +71,6 @@ suspend fun setup(): ChatLink {
 class ChatLinkPlugin : Plugin(){
     init {
         Log.info("chat-link loaded")
-        CoroutineScope(Dispatchers.IO).launch { setup() }
+        CoroutineScope(Dispatchers.Default).launch { setup() }
     }
 }
