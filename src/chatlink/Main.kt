@@ -22,17 +22,6 @@ val token = Config("discordToken", "Discord bot token.", "");
 val webhookUrl = Config("webhookUrl", "Webhook to send messages through.", "");
 val adminLogChannelId = Config("adminLogChannelId", "ID of the admin log channel. Messages here will contain player names and UUIDs, and server commands.", "");
 
-class ChatLink(
-    val jda: JDA,
-    val webhookClient: JDAWebhookClient,
-    val channel: TextChannel,
-    val adminLogChannel: TextChannel?,
-) {
-    init {
-        
-    }
-}
-
 @Throws(IllegalArgumentException::class)
 suspend fun tryInit(): ChatLink {
     require(!token.isDefault) { "Discord bot token not configured" }
@@ -52,18 +41,16 @@ suspend fun tryInit(): ChatLink {
     return ChatLink(jda, webhookClient, channel, adminLogChannel)
 }
 
-suspend fun setup(){
+suspend fun setup(): ChatLink {
     try {
-        ChatLink.tryInit()
-        return
+        return tryInit()
     } catch(err: IllegalArgumentException){
 	    Log.err(err.message)
 		}
     while(true){
         delay(5.seconds)
         try {
-            ChatLink.tryInit()
-            return
+            return tryInit()
         } catch (_: IllegalArgumentException) {}
     }
 }
