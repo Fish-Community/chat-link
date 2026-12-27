@@ -3,11 +3,15 @@ package chatlink
 import arc.*
 import arc.graphics.Color
 import arc.util.*
+import arc.util.Timer
 import club.minnced.discord.webhook.*
 import club.minnced.discord.webhook.external.*
 import club.minnced.discord.webhook.send.*
 import dev.minn.jda.ktx.coroutines.await
 import dev.minn.jda.ktx.events.listener
+import dev.minn.jda.ktx.interactions.commands.option
+import dev.minn.jda.ktx.interactions.commands.slash
+import dev.minn.jda.ktx.interactions.commands.updateCommands
 import dev.minn.jda.ktx.messages.*
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -21,8 +25,12 @@ import net.dv8tion.jda.api.entities.Message.*
 import net.dv8tion.jda.api.entities.MessageReference
 import net.dv8tion.jda.api.entities.channel.concrete.*
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent
+import net.dv8tion.jda.api.interactions.commands.Command
 import java.util.*
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
 
 
 class ChatLink(
@@ -62,6 +70,13 @@ class ChatLink(
 				}
 			}
 		}
+
+		Timer.schedule({
+			if(Clock.System.now() - Instant.fromEpochSeconds(Core.settings.getLong("chat-link-last-updated", 0), 0) > 1.hours){
+				updateSlashCommands()
+				Core.settings.put("chat-link-last-updated", Clock.System.now().epochSeconds)
+			}
+		}, 10f)
 
 
 		Events.on(PlayerJoin::class.java) { e ->
@@ -138,6 +153,14 @@ class ChatLink(
 			//go back to main thread
 			Core.app.post {
 				Call.sendMessage(formatted)
+			}
+		}
+	}
+
+	private fun updateSlashCommands() = jda.updateCommands {
+		slash("status", "Shows information about the current game, and all online players.") {
+			option<String>("gamemode", "Specify which server you want information on.") {
+				addChoices(listOf("Attack", "Survival", "PVP", "Sandbox", "Testing").map { Command.Choice(it, it) })
 			}
 		}
 	}
