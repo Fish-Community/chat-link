@@ -31,7 +31,7 @@ class ChatLink(
 ) {
 
 	init {
-		sendServerMessage("__Server loaded__")
+		sendServerMessage("__Server started__")
 
 		Core.app.addListener(object : ApplicationListener {
 			override fun dispose() {
@@ -95,17 +95,17 @@ class ChatLink(
 					val replyContent = repliedTo.contentDisplay.replace("\n", " ")
 					val replyName = Strings.stripColors(repliedTo.author.effectiveName)
 					//use a '\x1D' to align the '┏' correctly
-					formatted = "\u001D[gray]┏━ [[[lightgray]$replyName[]]: [lightgray]${messageToMindustry(replyContent)}\n" + formatted
+					formatted = "\u001D[#656565]┏━ [[[#979797]$replyName[]]: [#979797]${messageToMindustry(replyContent)}\n" + formatted
 					Log.info("\u001D&lk┏━━━&fr ${messageToConsole(repliedTo.author.effectiveName)}: ${messageToConsole(replyContent)}")
 				} catch(_: Exception) {
 					currentCoroutineContext().ensureActive()
 					//they replied to something, write "unknown message"
-					formatted = "\u001D[gray]┏━ replied to unknown message\n" + formatted
+					formatted = "\u001D[#656565]┏━ replied to unknown message\n" + formatted
 					Log.info("\u001D&lk┏━━━&fr replied to unknown message")
 				}
 			}
 			if(msg.attachments.any()){
-				formatted += "\n" + msg.attachments.joinToString(" ") {
+				formatted += "\n[accent]" + msg.attachments.joinToString(" ") {
 					"<${
 						if(it.isImage) Iconc.fileImage
 						else if(it.isVideo) Iconc.fileVideo

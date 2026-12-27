@@ -35,16 +35,16 @@ private fun applyMapping(mapping: Map<Char, String>, text: String):String {
 	).toString()
 }
 
-fun removeFoosChars(text:String) = text.replace("[\\u0F80-\\u107F]{2}$", "")
+fun removeFoosChars(text:String) = text.replace("[\\u0F80-\\u107F]{2}$".toRegex(), "")
 
 /** Formats a mindustry name for placement in a Discord message. */
-fun nameToDiscordMessage(name: String) = escapeTextDiscord(applyMapping(namePrefixMapping, name))
+fun nameToDiscordMessage(name: String) = applyMapping(namePrefixMapping, escapeTextDiscord(name))
 
 /** Formats a mindustry name for placement in a Discord display name. */
 fun nameToDiscordName(name: String) = applyMapping(namePrefixMapping, name)
 
 /** Formats a cleaned mindustry message for placement in a Discord message. */
-fun messageToDiscord(text: String) = escapeTextDiscord(applyMapping(iconMapping, text))
+fun messageToDiscord(text: String) = applyMapping(iconMapping, escapeTextDiscord(text))
 
 fun messageToConsole(text: String) = text
 		.replace("\u001B", "\uFFFD") //ansi control codes, no thanks
