@@ -1,16 +1,25 @@
 package chatlink
 
 import arc.*
+import arc.graphics.Color
 import arc.util.*
+import club.minnced.discord.webhook.*
 import club.minnced.discord.webhook.external.*
 import club.minnced.discord.webhook.send.*
+import dev.minn.jda.ktx.coroutines.await
+import dev.minn.jda.ktx.events.listener
 import dev.minn.jda.ktx.messages.*
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import mindustry.*
+import mindustry.game.EventType.*
 import mindustry.gen.*
 import mindustry.net.Administration.*
 import net.dv8tion.jda.api.*
 import net.dv8tion.jda.api.entities.Message.*
+import net.dv8tion.jda.api.entities.MessageReference
 import net.dv8tion.jda.api.entities.channel.concrete.*
+import net.dv8tion.jda.api.events.message.MessageReceivedEvent
 import java.util.*
 
 
@@ -20,9 +29,13 @@ class ChatLink(
 	val channel: TextChannel,
 	val adminLogChannel: TextChannel?,
 ) {
+
 	init {
+		sendServerMessage("__Server loaded__")
+
 		Core.app.addListener(object : ApplicationListener {
 			override fun dispose() {
+				sendServerMessage("__Server stopped__")
 				//Since we are queueing a message and then immediately calling shutdownNow(),
 				//this message may not make it through (in the admin log)
 				//that's fine, it's not worth making the server wait just to send a message
@@ -32,12 +45,97 @@ class ChatLink(
 				ignoreExceptions { jda.httpClient.dispatcher.executorService.shutdown() }
 			}
 		})
+
+		Events.on(PlayerChatEvent::class.java) { e ->
+			val cleanedMessage = removeFoosChars(e.message).trim()
+			if(shouldLogMessage(e.player, e.message, cleanedMessage)){
+				sendAdminLogMessage(formatAdminLogMessage(e.player, cleanedMessage))
+				if(shouldPublishMessage(e.player, cleanedMessage)){
+					sendWebhookMessage(
+						nameToDiscordName(e.player.plainName()),
+						null,
+						messageToDiscord(cleanedMessage),
+						defaultAllowedMentionsW
+					)
+				}
+			}
+		}
+
+
+		Events.on(PlayerJoin::class.java) { e ->
+			sendServerMessage("Player **${nameToDiscordMessage(e.player.plainName())}** joined.")
+		}
+		Events.on(PlayerLeave::class.java) { e ->
+			sendServerMessage("Player **${nameToDiscordMessage(e.player.plainName())}** left.")
+		}
+		Events.on(PlayEvent::class.java) {
+			sendServerMessage("__New game started__ on map ${messageToDiscord(Vars.state.map.name())}")
+		}
+		Events.on(GameOverEvent::class.java) {
+			sendServerMessage(
+				"""
+				__Game over__ on map ${messageToDiscord(Vars.state.map.name())}
+				""".trimIndent() //TODO: show gamemode-specific statistics
+			)
+		}
+
+		jda.listener<MessageReceivedEvent> { e ->
+			if(e.isWebhookMessage || e.channel.id != channel.id) return@listener
+			val member = e.member ?: return@listener
+			val msg = e.message
+			val authorName = Strings.stripColors(e.author.effectiveName)
+			val authorColor = Color().argb8888(member.colors.primaryRaw)
+			val msgContent = msg.contentDisplay.replace("\n", " ")
+			var formatted = "[blue]\uE80D [#$authorColor]$authorName: [white]$msgContent"
+			var consoleFormatted = "(Discord) &fi&lc${messageToConsole(authorName)}: &fr&lw${messageToConsole(msgContent)}"
+			if(msg.messageReference?.type == MessageReference.MessageReferenceType.DEFAULT){
+				//Try to fetch the replied message
+				try {
+					val repliedTo = msg.messageReference!!.resolve().await()
+					val replyContent = repliedTo.contentDisplay.replace("\n", " ")
+					val replyName = Strings.stripColors(repliedTo.author.effectiveName)
+					//use a '\x1D' to align the '┏' correctly
+					formatted = "\u001D[gray]┏━ [[[lightgray]$replyName[]]: [lightgray]${messageToMindustry(replyContent)}\n" + formatted
+					Log.info("\u001D&lk┏━━━&fr ${messageToConsole(repliedTo.author.effectiveName)}: ${messageToConsole(replyContent)}")
+				} catch(_: Exception) {
+					currentCoroutineContext().ensureActive()
+					//they replied to something, write "unknown message"
+					formatted = "\u001D[gray]┏━ replied to unknown message\n" + formatted
+					Log.info("\u001D&lk┏━━━&fr replied to unknown message")
+				}
+			}
+			if(msg.attachments.any()){
+				formatted += "\n" + msg.attachments.joinToString(" ") {
+					"<${
+						if(it.isImage) Iconc.fileImage
+						else if(it.isVideo) Iconc.fileVideo
+						else if(it.contentType?.startsWith("text") ?: false) Iconc.fileText
+						else if(it.contentType?.startsWith("audio") ?: false) Iconc.fileAudio
+						else if(it.contentType?.contains("zip") ?: false) Iconc.fileArchive
+						else Iconc.file
+					}>"
+				}
+				consoleFormatted += " (${msg.attachments.size} attachments)"
+			}
+
+			Log.info(consoleFormatted)
+			//go back to main thread
+			Core.app.post {
+				Call.sendMessage(formatted)
+			}
+		}
 	}
+
+	private fun formatAdminLogMessage(player: Player, cleanedMessage: String) =
+		//Allow sending special chars to discord in the message
+		//It won't trigger pings or embeds
+		//and it's better to preserve the original sent text
+		"`${player.uuid()}` **${nameToDiscordMessage(player.plainName())}**: $cleanedMessage"
 
 	companion object {
 		val defaultAllowedMentionsW = AllowedMentions().withParseUsers(true)
-		val noAllowedMentionsW = AllowedMentions.none()
-		val noAllowedMentions = EnumSet.noneOf(MentionType::class.java)
+		val noAllowedMentionsW = AllowedMentions.none()!!
+		val noAllowedMentions = EnumSet.noneOf(MentionType::class.java)!!
 	}
 
 	private val messageRate = Ratekeeper()
@@ -45,11 +143,11 @@ class ChatLink(
 		if(cleanedMessage.startsWith("/ohno")) return false
 		// copypasted from Administration.java
 		val resetTime = Config.messageRateLimit.num() * 1000L
-		if(resetTime > 0 && Time.timeSinceMillis(player.getInfo().lastMessageTime) < resetTime) {
+		if(resetTime > 0 && Time.timeSinceMillis(player.info.lastMessageTime) < resetTime) {
 			//suppress message
 			return false
 		}
-		if(message.equals(player.getInfo().lastSentMessage) && Time.timeSinceMillis(player.getInfo().lastMessageTime) < 1000 * 10) {
+		if(message == player.info.lastSentMessage && Time.timeSinceMillis(player.info.lastMessageTime) < 1000 * 10) {
 			return false
 		}
 		return messageRate.allow(15000L, 10) //extra check to avoid getting flooded by DDoSes
@@ -61,12 +159,13 @@ class ChatLink(
 			!(cleanedMessage.startsWith(Vars.netServer.clientCommands.getPrefix() + "t ") && !Vars.state.rules.pvp) &&
 			//or unless it's /votekick
 			!(cleanedMessage.startsWith(Vars.netServer.clientCommands.getPrefix() + "votekick "))
-		) return false;
+		) return false
 		var cleanedMessage = cleanedMessage
+		//Apply chat filters, but skip the first one (anti spam) since it has side effects.
 		Vars.netServer.admins.chatFilters.drop(1).forEach {
 			cleanedMessage = it.filter(player, cleanedMessage) ?: return@shouldPublishMessage false
 		}
-		return true;
+		return true
 	}
 
 	private fun sendServerMessage(message: String) {
@@ -88,6 +187,9 @@ class ChatLink(
 				.setAvatarUrl(avatarUrl)
 				.setContent(message)
 				.setAllowedMentions(allowedMentions)
+				.also {
+					Reflect.set(it, "flags", MessageFlags.SUPPRESS_EMBEDS)
+				}
 				.build()
 		)
 	}
@@ -100,7 +202,9 @@ class ChatLink(
 					content = message
 					allowedMentionTypes = noAllowedMentions
 				}
-			).queue()
+			).apply {
+				isSuppressEmbeds = true
+			}.queue()
 		}
 	}
 }

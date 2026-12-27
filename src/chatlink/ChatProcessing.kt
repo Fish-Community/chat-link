@@ -45,3 +45,9 @@ fun nameToDiscordName(name: String) = applyMapping(namePrefixMapping, name)
 
 /** Formats a cleaned mindustry message for placement in a Discord message. */
 fun messageToDiscord(text: String) = escapeTextDiscord(applyMapping(iconMapping, text))
+
+fun messageToConsole(text: String) = text
+		.replace("\u001B", "\uFFFD") //ansi control codes, no thanks
+		.replace("&", "&\u001D") //arc color codes, deactivate them by adding a non-printing character
+
+fun messageToMindustry(text: String) = text.replace("[", "[[")
