@@ -4,7 +4,6 @@ import arc.util.*
 import club.minnced.discord.webhook.external.*
 import mindustry.mod.*
 import mindustry.net.Administration.*
-import net.dv8tion.jda.api.*
 import dev.minn.jda.ktx.events.*
 import dev.minn.jda.ktx.jdabuilder.*
 import kotlinx.coroutines.CoroutineScope
@@ -12,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.dv8tion.jda.api.entities.*
-import net.dv8tion.jda.api.entities.channel.concrete.*
 import net.dv8tion.jda.api.events.session.*
 import net.dv8tion.jda.api.requests.*
 import kotlin.time.Duration.Companion.seconds
@@ -57,6 +55,7 @@ suspend fun setup(): ChatLink {
 
 class ChatLinkPlugin : Plugin(){
     init {
+        Log.info("chat-link loaded")
         CoroutineScope(Dispatchers.IO).launch { setup() }
     }
 }
