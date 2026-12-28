@@ -30,4 +30,4 @@ jobs:
     - name: Upload jar to releases
       env:
         GITHUB_TOKEN: ${{ github.TOKEN }}
-      run: gh release upload v8 build/libs/chat-link.jar
+      run: gh release upload v8 build/libs/chat-link.jar --clobber
