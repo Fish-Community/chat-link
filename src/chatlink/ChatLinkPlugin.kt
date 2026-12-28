@@ -19,6 +19,7 @@ val token = Config("discordToken", "Discord bot token.", "");
 val webhookUrl = Config("webhookUrl", "Webhook to send messages through.", "");
 val adminLogChannelId = Config("adminLogChannelId", "ID of the admin log channel. Messages here will contain player names and UUIDs, and server commands.", "");
 val mindustryAssetsUrl = Config("mindustryAssetsUrl", "Base URL for a website hosting Mindustry's assets. Should end in a slash.", "https://fish-community.github.io/mindustry-assets/")
+val serverAvatarUrl = Config("serverAvatarUrl", "Image to use for the avatar for \"server\" messages.", "https://raw.githubusercontent.com/Fish-Community/.github/main/branding/fish-logo.png")
 
 var _jda: JDA? = null
 var prevToken: String? = null

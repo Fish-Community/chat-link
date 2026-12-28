@@ -59,9 +59,10 @@ class ChatLink(
 			if(shouldLogMessage(e.player, e.message, cleanedMessage)){
 				sendAdminLogMessage(formatAdminLogMessage(e.player, cleanedMessage))
 				if(shouldPublishMessage(e.player, cleanedMessage)){
+					val unit: mindustry.gen.Unit? = e.player.unit()
 					sendWebhookMessage(
 						nameToDiscordName(e.player.plainName()),
-						null,
+						"${mindustryAssetsUrl.string()}assets-raw/sprites/ui/unit-${unit?.type?.name ?: "alpha"}-ui.png",
 						messageToDiscord(cleanedMessage),
 						defaultAllowedMentionsW
 					)
@@ -287,7 +288,7 @@ class ChatLink(
 	private fun sendServerMessage(message: String) {
 		ignoreExceptions {
 			sendAdminLogMessage(message)
-			sendWebhookMessage("Server", "https://dartn.duckdns.org/Mindustry/alpha.png", message, noAllowedMentionsW)
+			sendWebhookMessage("Server", serverAvatarUrl.string(), message, noAllowedMentionsW)
 		}
 	}
 
