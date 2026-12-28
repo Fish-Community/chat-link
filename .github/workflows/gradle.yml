@@ -20,7 +20,7 @@ jobs:
         java-version: 17
         distribution: 'temurin'
     - name: Build mod jar
-      run: ./gradlew deploy
+      run: ./gradlew jar
     - name: Upload built jar file
       uses: actions/upload-artifact@v7
       with:
