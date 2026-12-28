@@ -86,7 +86,7 @@ tasks.withType<JavaCompile>().configureEach{
 
 tasks.jar{
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    archiveFileName.set("${modArtifactName}Desktop.jar")
+    archiveFileName.set("${modArtifactName}.jar")
 
     from(configurations.runtimeClasspath.map{ config -> config.map{ if (it.isDirectory) it else zipTree(it) } })
 
@@ -106,13 +106,13 @@ val deploy = tasks.register("deploy", Jar::class){
 
     from({
         listOf(
-            zipTree("${layout.buildDirectory.get().asFile}/libs/${modArtifactName}Desktop.jar"),
+            zipTree("${layout.buildDirectory.get().asFile}/libs/${modArtifactName}.jar"),
         )
     })
 
     doLast{
         delete(
-            "${layout.buildDirectory.get().asFile}/libs/${modArtifactName}Desktop.jar",
+            "${layout.buildDirectory.get().asFile}/libs/${modArtifactName}.jar",
         )
     }
 }
