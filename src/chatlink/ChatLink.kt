@@ -24,6 +24,7 @@ import net.dv8tion.jda.api.entities.Message.*
 import net.dv8tion.jda.api.entities.channel.attribute.*
 import net.dv8tion.jda.api.entities.channel.concrete.*
 import net.dv8tion.jda.api.events.message.*
+import net.dv8tion.jda.api.utils.FileUpload
 import java.util.*
 import kotlin.time.*
 import kotlin.time.Duration.Companion.hours
@@ -208,13 +209,24 @@ class ChatLink(
 				else -> "Unknown"
 			}
 			if(shouldHandle){
+				event.deferReply().queue()
 				val color = "\\[#([0-9a-fA-F]{6})]".toRegex().find(Config.serverName.string())?.groupValues[1]?.let(Color::valueOf) ?: Color.white
-				event.replyComponents(Container {
+				event.hook.sendMessageComponents(Container {
 					accentColorRaw = color.argb8888()
 					text("## $gamemodeName")
 					text("Map: ${messageToDiscord(Vars.state.map.name())} by ${messageToDiscord(Vars.state.map.author())}")
 					text("Playtime: ${formatDuration((Vars.state.tick / 60).seconds)}")
-					text("${Groups.player.size()} players online")
+					text("${Groups.player.size()} player${if(Groups.player.size() == 1) "" else "s"} online")
+					mediaGallery {
+						Core.app.postAwait {
+							try {
+								item(FileUpload.fromData(mapScreenshot(), "map.png"))
+							} catch(e: Exception){
+								Log.err(e)
+								item("https://example.com/", "An error occurred while creating the map image.")
+							}
+						}
+					}
 					actionRow {
 						components += jda.button(label = "Players") { e ->
 							e.replyComponents(Container {

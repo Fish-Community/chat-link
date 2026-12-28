@@ -11,12 +11,14 @@ import net.dv8tion.jda.api.JDA
 import net.dv8tion.jda.api.entities.*
 import net.dv8tion.jda.api.events.session.*
 import net.dv8tion.jda.api.requests.*
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 val channelId = Config("channelId", "ID of the Discord channel to link to the server.", "");
 val token = Config("discordToken", "Discord bot token.", "");
 val webhookUrl = Config("webhookUrl", "Webhook to send messages through.", "");
 val adminLogChannelId = Config("adminLogChannelId", "ID of the admin log channel. Messages here will contain player names and UUIDs, and server commands.", "");
+val mindustryAssetsUrl = Config("mindustryAssetsUrl", "Base URL for a website hosting Mindustry's assets. Should end in a slash.", "https://fish-community.github.io/mindustry-assets/")
 
 var _jda: JDA? = null
 var prevToken: String? = null
@@ -67,10 +69,28 @@ suspend fun setup(): ChatLink {
         } catch (_: IllegalArgumentException) {}
     }
 }
+suspend fun downloadAssets(){
+    try {
+        loadBlockColors()
+        return
+    } catch(err: IllegalArgumentException){
+        Log.err(err.message)
+    }
+    while(true){
+        delay(30.minutes)
+        try {
+            loadBlockColors()
+            return
+        } catch (_: IllegalArgumentException) {}
+    }
+}
 
 class ChatLinkPlugin : Plugin(){
     init {
         Log.info("chat-link loaded")
-        CoroutineScope(Dispatchers.Default).launch { setup() }
+        CoroutineScope(Dispatchers.Default).launch {
+            setup()
+            downloadAssets()
+        }
     }
 }
