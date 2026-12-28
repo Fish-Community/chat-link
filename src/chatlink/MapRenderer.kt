@@ -55,13 +55,6 @@ suspend fun loadBlockColors(){
 
 object HeadlessMinimapRenderer : MinimapRenderer() {
 	init {
-		Events.run(EventType.Trigger.update::class.java){
-			//Disable fog when rendering
-			val hadFog = Vars.state.rules.fog
-			Vars.state.rules.fog = false
-			update()
-			Vars.state.rules.fog = hadFog
-		}
 		reset()
 	}
 
