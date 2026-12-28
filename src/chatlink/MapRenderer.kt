@@ -2,11 +2,13 @@ package chatlink
 
 import arc.*
 import arc.graphics.*
+import arc.struct.*
 import arc.util.*
 import dev.minn.jda.ktx.util.*
 import mindustry.*
 import mindustry.core.*
 import mindustry.game.*
+import mindustry.game.EventType.*
 import mindustry.graphics.*
 import mindustry.world.*
 import okhttp3.*
@@ -55,6 +57,11 @@ suspend fun loadBlockColors(){
 
 object HeadlessMinimapRenderer : MinimapRenderer() {
 	init {
+		//Unregister the events
+		val events = Reflect.get<ObjectMap<Any, Seq<Any>>>(Events::class.java, "events")
+		events.get(TileChangeEvent::class.java).pop()
+		events.get(TilePreChangeEvent::class.java).pop()
+		events.get(BuildTeamChangeEvent::class.java).pop()
 		reset()
 	}
 
