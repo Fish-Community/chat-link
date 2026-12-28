@@ -1,9 +1,11 @@
 package chatlink
 
-import arc.util.Strings
-import mindustry.content.Items
+import arc.util.*
+import mindustry.content.*
+import mindustry.core.UI
 import mindustry.gen.*
-import java.util.stream.IntStream
+import java.util.stream.*
+
 
 private val namePrefixMapping = hashMapOf(
 	Iconc.ok to "✔️", //active
@@ -47,8 +49,13 @@ fun nameToDiscordName(name: String) = applyMapping(namePrefixMapping, name)
 /** Formats a cleaned mindustry message for placement in a Discord message. */
 fun messageToDiscord(text: String) = applyMapping(iconMapping, escapeTextDiscord(Strings.stripColors(text)))
 
+/** Formats a discord or mindustry message for console. */
 fun messageToConsole(text: String) = text
 		.replace("\u001B", "\uFFFD") //ansi control codes, no thanks
 		.replace("&", "&\u001D") //arc color codes, deactivate them by adding a non-printing character
 
-fun messageToMindustry(text: String) = text.replace("[", "[[")
+/** Formats a message from Discord for placement in a Mindustry message. */
+fun messageToMindustry(text: String) = UI.formatIcons(text)
+//allow color tags
+
+
