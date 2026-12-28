@@ -1,36 +1,33 @@
 package chatlink
 
 import arc.*
-import arc.graphics.Color
+import arc.graphics.*
 import arc.util.*
 import arc.util.Timer
 import club.minnced.discord.webhook.*
 import club.minnced.discord.webhook.external.*
 import club.minnced.discord.webhook.send.*
-import dev.minn.jda.ktx.coroutines.await
-import dev.minn.jda.ktx.events.listener
-import dev.minn.jda.ktx.interactions.commands.option
-import dev.minn.jda.ktx.interactions.commands.slash
-import dev.minn.jda.ktx.interactions.commands.updateCommands
+import dev.minn.jda.ktx.coroutines.*
+import dev.minn.jda.ktx.events.*
+import dev.minn.jda.ktx.interactions.commands.*
+import dev.minn.jda.ktx.interactions.components.*
 import dev.minn.jda.ktx.messages.*
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.*
 import mindustry.*
+import mindustry.game.*
 import mindustry.game.EventType.*
-import mindustry.game.Team
 import mindustry.gen.*
 import mindustry.net.Administration.*
 import net.dv8tion.jda.api.*
+import net.dv8tion.jda.api.entities.*
 import net.dv8tion.jda.api.entities.Message.*
-import net.dv8tion.jda.api.entities.MessageReference
+import net.dv8tion.jda.api.entities.channel.attribute.*
 import net.dv8tion.jda.api.entities.channel.concrete.*
-import net.dv8tion.jda.api.events.message.MessageReceivedEvent
-import net.dv8tion.jda.api.interactions.commands.Command
+import net.dv8tion.jda.api.events.message.*
 import java.util.*
-import kotlin.time.Clock
+import kotlin.time.*
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.Instant
 
 
 class ChatLink(
@@ -77,6 +74,7 @@ class ChatLink(
 				Core.settings.put("chat-link-last-updated", Clock.System.now().epochSeconds)
 			}
 		}, 10f)
+		slashCommandHandlers()
 
 
 		Events.on(PlayerJoin::class.java) { e ->
@@ -89,67 +87,16 @@ class ChatLink(
 			sendServerMessage("__New game started__ on map ${messageToDiscord(Vars.state.map.name())}")
 		}
 		Events.on(GameOverEvent::class.java) {
-			val stats = Vars.state.stats
-			val victory = it.winner == Vars.state.rules.defaultTeam
-			val victoryString =
-				if(Vars.state.rules.pvp) ": Won by team **${it.winner.name}**"
-				else if(Vars.state.rules.infiniteResources) ""
-				else if(it.winner == Team.derelict && Vars.state.tick / 60 < 180) ": Map skipped"
-				else if(Vars.state.rules.attackMode || Vars.state.rules.winWave > 0) ": Player team is ${if(victory) "victorious" else "defeated"}"
-				else ""
-			sendServerMessage(
-				"""
-				__Game over__ on map ${messageToDiscord(Vars.state.map.name())}$victoryString
-				Duration: `${formatDuration((Vars.state.tick / 60).seconds)}`
-				Buildings built: `${stats.buildingsBuilt}`
-				Units created: `${stats.unitsCreated}`
-				Enemies destroyed: `${stats.enemyUnitsDestroyed}`
-				Current wave: `${Vars.state.wave}`
-				Players online: `${Groups.player.size()}`
-				""".trimIndent()
-			)
+			sendServerMessage(formatGameOverMessage(it.winner))
 		}
 
 		jda.listener<MessageReceivedEvent> { e ->
 			if(e.isWebhookMessage || e.channel.id != channel.id) return@listener
 			val member = e.member ?: return@listener
 			val msg = e.message
-			val authorName = Strings.stripColors(e.author.effectiveName)
-			val authorColor = Color().argb8888(member.colors.primaryRaw)
-			val msgContent = msg.contentDisplay.replace("\n", " ")
-			var formatted = "[blue]\uE80D [#$authorColor]$authorName: [white]$msgContent"
-			var consoleFormatted = "(Discord) &fi&lc${messageToConsole(authorName)}: &fr&lw${messageToConsole(msgContent)}"
-			if(msg.messageReference?.type == MessageReference.MessageReferenceType.DEFAULT){
-				//Try to fetch the replied message
-				try {
-					val repliedTo = msg.messageReference!!.resolve().await()
-					val replyContent = repliedTo.contentDisplay.replace("\n", " ")
-					val replyName = Strings.stripColors(repliedTo.author.effectiveName)
-					//use a '\x1D' to align the '┏' correctly
-					formatted = "\u001D[#656565]┏━ [[[#979797]$replyName[]]: [#979797]${messageToMindustry(replyContent)}\n" + formatted
-					Log.info("\u001D&lk┏━━━&fr ${messageToConsole(repliedTo.author.effectiveName)}: ${messageToConsole(replyContent)}")
-				} catch(_: Exception) {
-					currentCoroutineContext().ensureActive()
-					//they replied to something, write "unknown message"
-					formatted = "\u001D[#656565]┏━ replied to unknown message\n" + formatted
-					Log.info("\u001D&lk┏━━━&fr replied to unknown message")
-				}
-			}
-			if(msg.attachments.any()){
-				formatted += "\n[accent]" + msg.attachments.joinToString(" ") {
-					"<${
-						if(it.isImage) Iconc.fileImage
-						else if(it.isVideo) Iconc.fileVideo
-						else if(it.contentType?.startsWith("text") ?: false) Iconc.fileText
-						else if(it.contentType?.startsWith("audio") ?: false) Iconc.fileAudio
-						else if(it.contentType?.contains("zip") ?: false) Iconc.fileArchive
-						else Iconc.file
-					}>"
-				}
-				consoleFormatted += " (${msg.attachments.size} attachments)"
-			}
+			val [formatted, consoleFormatted] = formatDiscordMessage(msg, member)
 
-			Log.info(consoleFormatted)
+			consoleFormatted.forEach(Log::info)
 			//go back to main thread
 			Core.app.post {
 				Call.sendMessage(formatted)
@@ -157,10 +104,128 @@ class ChatLink(
 		}
 	}
 
+	private fun formatGameOverMessage(winner: Team): String {
+		val stats = Vars.state.stats
+		val victory = winner == Vars.state.rules.defaultTeam
+		val victoryString =
+			if(Vars.state.rules.pvp) ": Won by team **${winner.name}**"
+			else if(Vars.state.rules.infiniteResources) ""
+			else if(winner == Team.derelict && Vars.state.tick / 60 < 180) ": Map skipped"
+			else if(Vars.state.rules.attackMode || Vars.state.rules.winWave > 0) ": Player team is ${if(victory) "victorious" else "defeated"}"
+			else ""
+		return """
+		__Game over__ on map ${messageToDiscord(Vars.state.map.name())}$victoryString
+		Duration: `${formatDuration((Vars.state.tick / 60).seconds)}`
+		Buildings built: `${stats.buildingsBuilt}`
+		Units created: `${stats.unitsCreated}`
+		Enemies destroyed: `${stats.enemyUnitsDestroyed}`
+		Current wave: `${Vars.state.wave}`
+		Players online: `${Groups.player.size()}`
+		""".trimIndent()
+	}
+
+	/**
+	 * Formats a discord Message to strings for Mindustry ingame and the Mindustry console.
+	 * @return (ingame, console)
+	 */
+	private suspend fun formatDiscordMessage(
+		msg: Message,
+		member: Member,
+	):Pair<String, List<String>> {
+		val authorName = Strings.stripColors(member.effectiveName)
+		val authorColor = Color().argb8888(member.colors.primaryRaw)
+		val msgContent = msg.contentDisplay.replace("\n", " ")
+		var formatted = "[blue]\uE80D [#$authorColor]$authorName: [white]${messageToMindustry(msgContent)}"
+		var consoleFormatted = mutableListOf("(Discord) &fi&lc${messageToConsole(authorName)}: &fr&lw${messageToConsole(msgContent)}")
+		if(msg.messageReference?.type == MessageReference.MessageReferenceType.DEFAULT){
+			//Try to fetch the replied message
+			try {
+				val repliedTo = msg.messageReference!!.resolve().await()
+				val replyContent = repliedTo.contentDisplay.replace("\n", " ")
+				val replyName = Strings.stripColors(repliedTo.author.effectiveName)
+				//use a '\x1D' to align the '┏' correctly
+				formatted = "\u001D[#656565]┏━ [[[#979797]$replyName[]]: [#979797]${messageToMindustry(replyContent)}\n" + formatted
+				consoleFormatted.add(0, "\u001D&lk┏━━━&fr ${messageToConsole(repliedTo.author.effectiveName)}: ${messageToConsole(replyContent)}")
+			} catch(_: Exception) {
+				currentCoroutineContext().ensureActive()
+				//they replied to something, write "unknown message"
+				formatted = "\u001D[#656565]┏━ replied to unknown message\n" + formatted
+				consoleFormatted.add(0, "\u001D&lk┏━━━&fr replied to unknown message")
+			}
+		}
+		if(msg.attachments.any()){
+			formatted += "\n[accent]" + msg.attachments.joinToString(" ") {
+				"<${
+					if(it.isImage) Iconc.fileImage
+					else if(it.isVideo) Iconc.fileVideo
+					else if(it.contentType?.startsWith("text") ?: false) Iconc.fileText
+					else if(it.contentType?.startsWith("audio") ?: false) Iconc.fileAudio
+					else if(it.contentType?.contains("zip") ?: false) Iconc.fileArchive
+					else Iconc.file
+				}>"
+			}
+			consoleFormatted += " (${msg.attachments.size} attachments)"
+		}
+		return Pair(formatted, consoleFormatted)
+	}
+
 	private fun updateSlashCommands() = jda.updateCommands {
 		slash("status", "Shows information about the current game, and all online players.") {
 			option<String>("gamemode", "Specify which server you want information on.") {
-				addChoices(listOf("Attack", "Survival", "PVP", "Sandbox", "Testing").map { Command.Choice(it, it) })
+				addChoice("Attack", "attack")
+				addChoice("Survival", "survival")
+				addChoice("PVP", "pvp")
+				addChoice("Sandbox", "sandbox")
+				addChoice("Testing Server", "testsrv")
+			}
+		}
+	}.queue()
+
+	private fun slashCommandHandlers(){
+		jda.onCommand("status") { event ->
+			val gamemode = event.getOption("gamemode")?.asString
+			val shouldHandle = if(gamemode != null){
+				Core.settings.getString("mode") == gamemode
+			} else {
+				if((event.channel as? ICategorizableChannel)?.parentCategory == channel.parentCategory){
+					event.channel == channel
+				} else {
+					//Gamemode is null and the channel is not in the category of linked channels, so
+					//none of the instances will respond
+					event.hook.setEphemeral(true)
+					event.reply("Please specify the gamemode, or run this command in <#${channel.parentCategoryId ?: 0}>").await()
+					return@onCommand
+				}
+			}
+			val gamemodeName = when(Core.settings.getString("mode")){
+				"attack" -> "Attack"
+				"survival" -> "Survival"
+				"pvp" -> "PVP"
+				"sandbox" -> "Sandbox"
+				"testsrv" -> "Testing Server"
+				"hexed" -> "Hexed"
+				"minigame" -> "Minigame"
+				else -> "Unknown"
+			}
+			if(shouldHandle){
+				val color = "\\[#([0-9a-fA-F]{6})]".toRegex().find(Config.serverName.string())?.groupValues[1]?.let(Color::valueOf) ?: Color.white
+				event.replyComponents(Container {
+					accentColorRaw = color.argb8888()
+					text("## $gamemodeName")
+					text("Map: ${messageToDiscord(Vars.state.map.name())} by ${messageToDiscord(Vars.state.map.author())}")
+					text("Playtime: ${formatDuration((Vars.state.tick / 60).seconds)}")
+					text("${Groups.player.size()} players online")
+					actionRow {
+						components += jda.button(label = "Players") { e ->
+							e.replyComponents(Container {
+								accentColor = java.awt.Color.white
+								text("## Players")
+								val playersString = Groups.player.joinToString("\n") { nameToDiscordMessage(it.plainName()) }
+								if(playersString.any()) text(playersString)
+							}).useComponentsV2().await()
+						}
+					}
+				}).useComponentsV2().await()
 			}
 		}
 	}
