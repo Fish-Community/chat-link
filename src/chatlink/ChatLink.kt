@@ -81,9 +81,11 @@ class ChatLink(
 
 		Events.on(PlayerJoin::class.java) { e ->
 			sendServerMessage("Player **${nameToDiscordMessage(e.player.plainName())}** joined.")
+			sendAdminLogMessage("`${e.player.uuid()}` **${nameToDiscordMessage(e.player.plainName())}** joined.")
 		}
 		Events.on(PlayerLeave::class.java) { e ->
 			sendServerMessage("Player **${nameToDiscordMessage(e.player.plainName())}** left.")
+			sendAdminLogMessage("`${e.player.uuid()}` **${nameToDiscordMessage(e.player.plainName())}** left.")
 		}
 		Events.on(PlayEvent::class.java) {
 			sendServerMessage("__New game started__ on map ${messageToDiscord(Vars.state.map.name())}")
@@ -287,7 +289,6 @@ class ChatLink(
 
 	private fun sendServerMessage(message: String) {
 		ignoreExceptions {
-			sendAdminLogMessage(message)
 			sendWebhookMessage("Server", serverAvatarUrl.string(), message, noAllowedMentionsW)
 		}
 	}
