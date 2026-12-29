@@ -66,7 +66,10 @@ dependencies{
         exclude(module="opus-java")
         exclude(module="tink")
     }
-    implementation("club.minnced:jda-ktx:$jdaKtxVersion")
+    implementation("club.minnced:jda-ktx:$jdaKtxVersion") {
+        exclude(module="opus-java")
+        exclude(module="tink")
+    }
     implementation("club.minnced:discord-webhooks:$discordWebhooksVersion")
     implementation("org.slf4j:slf4j-simple:$slf4jVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
