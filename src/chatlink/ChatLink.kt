@@ -284,6 +284,8 @@ class ChatLink(
 		Vars.netServer.admins.chatFilters.drop(1).forEach {
 			cleanedMessage = it.filter(player, cleanedMessage) ?: return@shouldPublishMessage false
 		}
+		if(cleanedMessage.isEmpty()) return false
+		//everything is ok
 		return true
 	}
 
