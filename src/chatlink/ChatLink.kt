@@ -58,12 +58,13 @@ class ChatLink(
 			val cleanedMessage = removeFoosChars(e.message).trim()
 			if(shouldLogMessage(e.player, e.message, cleanedMessage)){
 				sendAdminLogMessage(formatAdminLogMessage(e.player, cleanedMessage))
-				if(shouldPublishMessage(e.player, cleanedMessage)){
+				val discordMessage = messageToDiscord(cleanedMessage)
+				if(shouldPublishMessage(e.player, cleanedMessage, discordMessage)){
 					val unit: mindustry.gen.Unit? = e.player.unit()
 					sendWebhookMessage(
 						nameToDiscordName(e.player.plainName()),
 						"${mindustryAssetsUrl.string()}assets-raw/sprites/ui/unit-${unit?.type?.name ?: "alpha"}-ui.png",
-						messageToDiscord(cleanedMessage),
+						discordMessage,
 						defaultAllowedMentionsW
 					)
 				}
@@ -271,7 +272,7 @@ class ChatLink(
 		}
 		return messageRate.allow(15000L, 10) //extra check to avoid getting flooded by DDoSes
 	}
-	private fun shouldPublishMessage(player: Player, cleanedMessage: String): Boolean {
+	private fun shouldPublishMessage(player: Player, cleanedMessage: String, discordMessage: String): Boolean {
 		if(
 			cleanedMessage.startsWith(Vars.netServer.clientCommands.getPrefix()) &&
 			//unless it's /t and the mode isn't pvp
@@ -284,7 +285,7 @@ class ChatLink(
 		Vars.netServer.admins.chatFilters.drop(1).forEach {
 			cleanedMessage = it.filter(player, cleanedMessage) ?: return@shouldPublishMessage false
 		}
-		if(cleanedMessage.isEmpty()) return false
+		if(discordMessage.isEmpty()) return false
 		//everything is ok
 		return true
 	}
